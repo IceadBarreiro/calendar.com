@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Calendário ICEAD</title>
+
+<!-- Biblioteca para PDF (jsPDF) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+  :root{
+    --primary:#3f72ff;
+    --danger:#cc0000;
+  }
+
+  /* 🌙 MODO ESCURO */
+  body.dark{
+    background:#121212;
+    color:#fff;
+  }
+  body.dark .day{ background:#1e1e1e; box-shadow:none; }
+  body.dark .event{ opacity:0.95; }
+  body.dark #modal{ background:#1f1f1f; color:#fff; }
+  body.dark input, body.dark select, body.dark textarea{
+    background:#2b2b2b;
+    color:#fff;
+    border:1px solid #555;
+  }
+  body.dark .btn-secondary{ background:#444; color:#fff; }
+
+  /* NORMAL */
+  body{
+    font-family:Arial,Helvetica,sans-serif;
+    margin:20px;
+    background:#f5f5f7;
+    color:#222;
+  }
+  h1{text-align:center;margin-bottom:8px}
+
+  #toggleDark{
+    position:absolute;
+    top:15px;
+    right:15px;
+    padding:6px 10px;
+    border-radius:6px;
+    border:none;
+    background:#333;
+    color:#fff;
+    cursor:pointer;
+  }
+
+  .nav{display:flex;justify-content:center;gap:8px;margin-bottom:12px}
+  .nav button{padding:6px 10px;border-radius:6px;border:none;background:var(--primary);color:#fff;cursor:pointer}
+
+  /* Export buttons */
+  .export-buttons{
+    display:flex;
+    justify-content:center;
+    gap:10px;
+    margin-bottom:12px;
+  }
+  .export-buttons button{
+    padding:8px 12px;
+    border-radius:6px;
+    border:0;
+    cursor:pointer;
+    background:var(--primary);
+    color:#fff;
+  }
+  .export-buttons button:hover{opacity:.9;}
+
+  #weekdays{
+    display:grid;
+    grid-template-columns:repeat(7,1fr);
+    text-align:center;
+    font-weight:700;
+    margin-bottom:6px;
+  }
+
+  #calendar{
+    display:grid;
+    grid-template-columns:repeat(7,1fr);
+    gap:8px;
+  }
+
+  .day{
+    background:#fff;
+    padding:8px;
+    border-radius:8px;
+    min-height:90px;
+    box-shadow:0 1px 3px rgba(0,0,0,0.06);
+    position:relative;
+  }
+  .day strong{display:block;margin-bottom:6px}
+
+  .event{
+    display:block;
+    padding:4px 6px;
+    border-radius:6px;
+    margin-top:6px;
+    font-size:13px;
+    color:#fff;
+    background:#0055aa;
+    position:relative;
+    padding-bottom:18px;
+    word-break:break-word;
+  }
+
+  .event.no-culto{ background:#b30000 }
+
+  /* ÍCONES mais para baixo */
+  .event .actions{
+    position:absolute;
+    right:6px;
+    bottom:4px;
+    display:flex;
+    gap:6px;
+  }
+
+}
+
+
+  .icon{
+    cursor:pointer;
+    padding:2px 4px;
+    border-radius:4px;
+    background:rgba(255,255,255,0.18);
+    font-size:12px;
+  }
+
+  /* modal */
+  #modalOverlay{
+    display:none;
+    position:fixed;
+    inset:0;
+    background:rgba(0,0,0,0.45);
+    align-items:center;
+    justify-content:center;
+    z-index:50;
+  }
+
+  #modal{
+    background:#fff;
+    padding:18px;
+    border-radius:10px;
+    width:360px;
+    box-shadow:0 8px 24px rgba(0,0,0,0.2);
+  }
+
+  #modal h3{margin:0 0 10px}
+  #modal label{display:block;margin-top:8px;font-weight:600}
+  #modal input,#modal select,#modal textarea{
+    width:100%;
+    padding:8px;
+    margin-top:6px;
+    border:1px solid #ddd;
+    border-radius:6px;
+  }
+
+  .modal-actions{
+    display:flex;
+    justify-content:flex-end;
+    gap:8px;
+    margin-top:12px;
+  }
+
+  .btn{padding:8px 12px;border-radius:6px;border:0;cursor:pointer}
+  .btn-primary{background:var(--primary);color:#fff}
+  .btn-danger{background:var(--danger);color:#fff}
+  .btn-secondary{background:#e6e6e6}
+
+  /* 🎨 CORES POR TIPO DE EVENTO (conforme pedido) */
+  .event.Culto{ background:#2196F3; /* azul */ color:white; }
+  .event.EBD{ background:#4CAF50; /* verde */ color:white; }
+  .event.Vigília{ background:#9C27B0; /* roxo */ color:white; }
+  .event.Ensaio{ background:#E91E63; /* rosa */ color:white; }
+  .event.Especial{ background:#6f1d36; /* vinho */ color:white; }
+  .event.Não_teremos_culto{ background:#b30000; color:white; }
+
+  /* pequenas adaptações para impressão */
+  @media print{
+    #toggleDark, .nav, .export-buttons, #modalOverlay { display:none !important; }
+    body{margin:0;}
+  }
+</style>
+</head>
+
+<body>
+
+<button id="toggleDark">🌙 Modo Escuro</button>
+
+ <header>
+            <img src="C:\Users\Fox\OneDrive\Documentos\miçangas da Isa\calendário icead\logo.png"  width="250" heigth="150">
+      
+        </header>
+
+
+<h1>Calendário ICEAD - <span id="monthTitle"></span></h1>
+
+<div class="nav">
+  <button id="prev">◀️ Mês anterior</button>
+  <button id="next">Próximo mês ▶️</button>
+</div>
+
+<div class="export-buttons">
+    <button onclick="exportarPDF()">Exportar PDF</button>
+    <button onclick="exportarExcel()">Exportar Excel</button>
+    <button onclick="window.print()">Imprimir</button>
+</div>
+
+<div id="weekdays">
+  <div>Dom</div><div>Seg</div><div>Ter</div><div>Qua</div><div>Qui</div><div>Sex</div><div>Sáb</div>
+</div>
+
+<div id="calendar"></div>
+
+<!-- Modal -->
+<div id="modalOverlay">
+  <div id="modal">
+    <h3 id="modalTitle">Editar / Adicionar Evento</h3>
+
+    <label>Data</label>
+    <input id="modalDate" type="date" />
+
+    <label>Tipo</label>
+    <select id="modalType">
+      <option value="Culto">Culto</option>
+      <option value="EBD">EBD</option>
+      <option value="Vigília">Vigília</option>
+      <option value="Ensaio">Ensaio</option>
+      <option value="Especial">Especial</option>
+      <option value="Não teremos culto">Não teremos culto</option>
+    </select>
+
+    <label>Horário</label>
+    <input id="modalHorario" type="time" />
+
+    <label>Abertura</label>
+    <input id="modalAbertura" type="text" placeholder="Nome/Responsável" />
+
+    <label>Direção do Louvor</label>
+    <input id="modalLouvor" type="text" placeholder="Responsável" />
+
+    <label>Palavra</label>
+    <input id="modalPalavra" type="text" placeholder="Quem ministra" />
+
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="modalCancel">Cancelar</button>
+      <button class="btn btn-danger" id="modalDelete" style="display:none">Excluir</button>
+      <button class="btn btn-primary" id="save-event">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- estado inicial ---------- */
+let now = new Date();
+let currentYear = now.getFullYear();
+let currentMonth = now.getMonth(); // 0-index
+let editing = null;
+
+const STORAGE_KEY = 'calendario_icead_events';
+let events = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+
+function saveStorage(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+}
+
+/* Garante eventos automáticos (EBD/Culto) sem sobrescrever manuais */
+function ensureFixedEvents(year, month, containerEvents){
+  for(let d=1; d<=new Date(year, month+1,0).getDate(); d++){
+    const dt = new Date(year, month, d);
+    const iso = dt.toISOString().slice(0,10);
+    if(!containerEvents[iso]) containerEvents[iso]=[];
+
+    const hasManualNoCulto = containerEvents[iso].some(e=> e.type==='Não teremos culto');
+
+    if(dt.getDay()===0){
+      if(!containerEvents[iso].some(e=>e.type==='EBD')){
+        containerEvents[iso].push({type:'EBD', details:{}, _auto:true});
+      }
+      if(!hasManualNoCulto && !containerEvents[iso].some(e=>e.type==='Culto')){
+        containerEvents[iso].push({type:'Culto', details:{}, _auto:true});
+      }
+    }
+
+    if(dt.getDay()===3){
+      if(!hasManualNoCulto && !containerEvents[iso].some(e=>e.type==='Culto')){
+        containerEvents[iso].push({type:'Culto', details:{}, _auto:true});
+      }
+    }
+  }
+}
+
+/* ---------- render do calendário ---------- */
+function renderCalendar(){
+  const monthNames=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  document.getElementById('monthTitle').textContent = monthNames[currentMonth] + ' / ' + currentYear;
+
+  const evCopy = JSON.parse(JSON.stringify(events || {}));
+  ensureFixedEvents(currentYear, currentMonth, evCopy);
+
+  const calendar=document.getElementById('calendar');
+  calendar.innerHTML='';
+
+  const firstDay=new Date(currentYear,currentMonth,1).getDay();
+  const total=new Date(currentYear,currentMonth+1,0).getDate();
+
+  // blanks
+  for(let b=0;b<firstDay;b++){
+    const blank=document.createElement('div');
+    blank.className='day';
+    calendar.appendChild(blank);
+  }
+
+  for(let d=1; d<=total; d++){
+    const dateObj=new Date(currentYear,currentMonth,d);
+    const iso=dateObj.toISOString().slice(0,10);
+
+    const div=document.createElement('div');
+    div.className='day';
+    div.innerHTML=`<strong>${d}</strong>`;
+
+    const dayEvents=evCopy[iso] || [];
+
+    dayEvents.forEach((ev, idx)=>{
+      const evDiv=document.createElement('div');
+
+      /* CLASSE DE COR PELO TIPO (substitui espaços por underscore) */
+      let cls = (ev.type || 'Outro').replace(/\s+/g, '_');
+      evDiv.className = 'event ' + cls;
+
+      if(ev.type==='Não teremos culto'){
+        evDiv.classList.add('no-culto');
+      }
+
+      const det=ev.details || {};
+
+      const title=document.createElement('span');
+      title.textContent = ev.type;
+
+      const txt=document.createElement('span');
+      txt.style.marginLeft='8px';
+      txt.textContent = `(${det.horario || '-'} - ${det.abertura || '-'} - ${det.louvor || '-'} - ${det.palavra || '-'})`;
+
+      evDiv.appendChild(title);
+      evDiv.appendChild(txt);
+
+      evDiv.title =
+        `${ev.type}\nHorário: ${det.horario || '-'}\nAbertura: ${det.abertura || '-'}\nDireção do Louvor: ${det.louvor || '-'}\nPalavra: ${det.palavra || '-'}`;
+
+      const actions=document.createElement('div');
+      actions.className='actions';
+
+      const editBtn=document.createElement('span');
+      editBtn.className='icon';
+      editBtn.textContent='✏️';
+      editBtn.onclick=(e)=>{ e.stopPropagation(); openModalForEdit(iso, idx, ev); };
+
+      const delBtn=document.createElement('span');
+      delBtn.className='icon';
+      delBtn.textContent='🗑️';
+      delBtn.onclick=(e)=>{ e.stopPropagation(); confirmDelete(iso, idx); };
+
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+      evDiv.appendChild(actions);
+
+      evDiv.onclick=(e)=>{ e.stopPropagation(); openModalForEdit(iso, idx, ev); };
+
+      div.appendChild(evDiv);
+    });
+
+    div.onclick=()=>{ openModalForAdd(iso); };
+
+    calendar.appendChild(div);
+  }
+}
+
+/* ---------- modal ---------- */
+function openModalForAdd(iso){
+  editing=null;
+  document.getElementById('modalDate').value=iso;
+  document.getElementById('modalType').value='Culto';
+  document.getElementById('modalHorario').value='';
+  document.getElementById('modalAbertura').value='';
+  document.getElementById('modalLouvor').value='';
+  document.getElementById('modalPalavra').value='';
+  document.getElementById('modalDelete').style.display='none';
+  document.getElementById('modalOverlay').style.display='flex';
+}
+
+function openModalForEdit(iso, idx, ev){
+  editing={iso, idx};
+
+  document.getElementById('modalDate').value=iso;
+  document.getElementById('modalType').value=ev.type;
+  document.getElementById('modalHorario').value=ev.details?.horario || '';
+  document.getElementById('modalAbertura').value=ev.details?.abertura || '';
+  document.getElementById('modalLouvor').value=ev.details?.louvor || '';
+  document.getElementById('modalPalavra').value=ev.details?.palavra || '';
+
+  document.getElementById('modalDelete').style.display='inline-block';
+  document.getElementById('modalOverlay').style.display='flex';
+}
+
+function closeModal(){
+  document.getElementById('modalOverlay').style.display='none';
+}
+
+document.getElementById('modalCancel').addEventListener('click', closeModal);
+
+/* salvar evento */
+document.getElementById('save-event').addEventListener('click', ()=>{
+  const iso=document.getElementById('modalDate').value;
+  const type=document.getElementById('modalType').value;
+
+  const horario=document.getElementById('modalHorario').value.trim();
+  const abertura=document.getElementById('modalAbertura').value.trim();
+  const louvor=document.getElementById('modalLouvor').value.trim();
+  const palavra=document.getElementById('modalPalavra').value.trim();
+
+  if(!events[iso]) events[iso]=[];
+
+  const evObj={
+    type,
+    details:{horario, abertura, louvor, palavra},
+    manual:true
+  };
+
+  if(editing){
+    events[iso][editing.idx]=evObj;
+  } else {
+    events[iso].push(evObj);
+  }
+
+  saveStorage();
+  closeModal();
+  renderCalendar();
+});
+
+/* excluir via modal */
+document.getElementById('modalDelete').addEventListener('click', ()=>{
+  if(!editing) return;
+  const {iso, idx}=editing;
+  if(events[iso]){
+    events[iso].splice(idx,1);
+    if(events[iso].length===0) delete events[iso];
+    saveStorage();
+  }
+  closeModal();
+  renderCalendar();
+});
+
+/* excluir via ícone */
+function confirmDelete(iso, idx){
+  if(!confirm('Tem certeza que deseja excluir este evento?')) return;
+  if(events[iso]){
+    events[iso].splice(idx,1);
+    if(events[iso].length===0) delete events[iso];
+    saveStorage();
+  }
+  renderCalendar();
+}
+
+/* navegação de meses */
+document.getElementById('prev').addEventListener('click', ()=>{
+  currentMonth--;
+  if(currentMonth<0){ currentMonth=11; currentYear--; }
+  renderCalendar();
+});
+document.getElementById('next').addEventListener('click', ()=>{
+  currentMonth++;
+  if(currentMonth>11){ currentMonth=0; currentYear++; }
+  renderCalendar();
+});
+
+/* dark mode */
+document.getElementById('toggleDark').addEventListener('click', ()=>{
+  document.body.classList.toggle('dark');
+});
+
+/* ---------- exportações ---------- */
+
+/* transforma o storage {iso: [ev,...]} em lista plana [{data,type,details}, ...] */
+function getEventosCorretos(){
+  const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+  let lista = [];
+  Object.keys(all).forEach(data=>{
+    all[data].forEach(ev=>{
+      lista.push({
+        data,
+        type: ev.type,
+        details: ev.details || {}
+      });
+    });
+  });
+  return lista;
+}
+
+/* Exporta PDF usando jsPDF */
+function exportarPDF(){
+  const eventos = getEventosCorretos();
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit:'pt', format:'a4' });
+  doc.setFontSize(14);
+  doc.text("CALENDÁRIO DE EVENTOS - ICEAD", 40, 40);
+  let y = 70;
+
+  if(eventos.length===0){
+    doc.setFontSize(12);
+    doc.text("Nenhum evento encontrado.", 40, y);
+  } else {
+    eventos.forEach((ev, i)=>{
+      const linha1 = `Data: ${ev.data}  |  Tipo: ${ev.type}`;
+      const linha2 = `Horário: ${ev.details.horario || '-'}  |  Abertura: ${ev.details.abertura || '-'}`;
+      const linha3 = `Louvor: ${ev.details.louvor || '-'}  |  Palavra: ${ev.details.palavra || '-'}`;
+
+      doc.setFontSize(11);
+      doc.text(linha1, 40, y); y += 16;
+      doc.text(linha2, 40, y); y += 14;
+      doc.text(linha3, 40, y); y += 20;
+      doc.setDrawColor(200);
+      doc.line(40, y-6, 555, y-6);
+      y += 8;
+
+      if(y > 740){
+        doc.addPage();
+        y = 40;
+      }
+    });
+  }
+
+  doc.save('calendario_eventos.pdf');
+}
+
+/* Exporta CSV que abre no Excel */
+function exportarExcel(){
+  const eventos = getEventosCorretos();
+  let csv = "Data,Tipo,Horário,Abertura,Louvor,Palavra\n";
+  eventos.forEach(ev=>{
+    const safe = v => `"${String(v||'').replace(/"/g,'""')}"`;
+    csv += `${safe(ev.data)},${safe(ev.type)},${safe(ev.details.horario||'')},${safe(ev.details.abertura||'')},${safe(ev.details.louvor||'')},${safe(ev.details.palavra||'')}\n`;
+  });
+
+  const arquivo = new Blob([csv], { type:'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(arquivo);
+  link.download = "calendario_eventos.csv";
+  link.click();
+}
+
+/* ---------- init ---------- */
+renderCalendar();
+</script>
+
+</body>
+</html>
